@@ -43,7 +43,7 @@ Completar en `.env` las variables entregadas por Neon para la rama correspondien
 - `AWS_ENDPOINT_URL_S3`
 - `AWS_REGION`
 
-El bucket se configura mediante `NEON_STORAGE_BUCKET` (por defecto `fotos-sgm`). El destino local por defecto es `D:/FOTOSSGM/prueba`.
+El bucket se configura mediante `NEON_STORAGE_BUCKET` (por defecto `fotos-sgm`). El destino local por defecto es `C:/proyectos/FOTOSSGM/FOTOS`.
 
 No subir nunca el archivo `.env` a Git ni compartir sus credenciales. El repositorio incluye `.env.example` sin credenciales.
 
@@ -100,7 +100,7 @@ El backend:
 1. Calcula SHA-256 del archivo original.
 2. Lo sube a Neon bajo una clave única dentro de `__servicio_node_test__/`.
 3. Descarga el objeto recién subido.
-4. Guarda la copia recuperada en `D:/FOTOSSGM/prueba/`.
+4. Guarda la copia recuperada en `C:/proyectos/FOTOSSGM/FOTOS/`.
 5. Compara tamaño y SHA-256 del original y la copia.
 
 Una respuesta HTTP 200 con `success: true` e `identical: true` confirma que la copia recuperada es idéntica al archivo enviado.
