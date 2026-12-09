@@ -14,7 +14,7 @@ export function getEnvironment() {
     port: Number.parseInt(process.env.PORT ?? "3030", 10),
     nodeEnv: process.env.NODE_ENV ?? "development",
     storageBucket: process.env.NEON_STORAGE_BUCKET ?? "fotos-sgm",
-    localPhotosPath: process.env.LOCAL_PHOTOS_PATH ?? "D:/FOTOSSGM/prueba"
+    localPhotosPath: process.env.LOCAL_PHOTOS_PATH ?? "C:/proyectos/FOTOSSGM/FOTOS"
   };
 }
 
