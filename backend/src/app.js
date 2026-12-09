@@ -1,5 +1,4 @@
 import express from "express";
-import path from "node:path";
 import { fileURLToPath } from "node:url";
 import healthRoutes from "./routes/health.routes.js";
 import storageHealthRoutes from "./routes/storage-health.routes.js";
