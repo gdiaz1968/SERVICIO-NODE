@@ -3,6 +3,6 @@ import { getEnvironment } from "./config/environment.js";
 
 const { port } = getEnvironment();
 
-app.listen(port, () => {
-  console.log(`SERVICIO-NODE escuchando en http://localhost:${port}`);
+app.listen(port, "127.0.0.1", () => {
+  console.log(`SERVICIO-NODE escuchando en http://127.0.0.1:${port}`);
 });
