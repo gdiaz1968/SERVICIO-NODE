@@ -1,0 +1,19 @@
+{
+  "name": "servicio-node-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Backend Node.js para el servicio de fotografías de SGM.",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "dotenv": "^16.4.7",
+    "files-sdk": "^0.1.0",
+    "@aws-sdk/client-s3": "^3.800.0",
+    "@aws-sdk/s3-presigned-post": "^3.800.0",
+    "@aws-sdk/s3-request-presigner": "^3.800.0"
+  }
+}
