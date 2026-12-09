@@ -6,16 +6,18 @@ Servicio Node.js para gestionar la transferencia de fotografías de FOTOSSGM hac
 
 **Etapa 1 — estructura y backend básico: completada.**
 
-**Etapa 2 — comprobación de conexión con Neon: endpoint implementado, pendiente de prueba con credenciales válidas.**
+**Etapa 2 — comprobación de conexión con Neon: validada.** El endpoint de salud ejecutó correctamente una consulta de listado de solo lectura.
 
-La carga/descarga de fotografías, la verificación SHA-256 y la instalación como servicio de Windows todavía no están implementadas.
+**Etapa 3 — prueba controlada de transferencia: implementada, pendiente de ejecución local.**
+
+La instalación como servicio de Windows y la integración con SGM VB.NET todavía no están implementadas.
 
 ## Arquitectura
 
-- `frontend/`: interfaz web mínima en HTML, CSS y JavaScript puro.
+- `frontend/`: interfaz web en HTML, CSS y JavaScript puro.
 - `backend/`: API Node.js con Express.
 - `backend/src/config/`: lectura y validación de configuración.
-- `backend/src/routes/`: rutas HTTP de salud del servicio y almacenamiento.
+- `backend/src/routes/`: salud del servicio, salud del almacenamiento y prueba de transferencia.
 - `windows/`: documentación futura para instalación como servicio.
 
 ## Requisitos
@@ -41,52 +43,81 @@ Completar en `.env` las variables entregadas por Neon para la rama correspondien
 - `AWS_ENDPOINT_URL_S3`
 - `AWS_REGION`
 
-El bucket se configura mediante `NEON_STORAGE_BUCKET` (por defecto `fotos-sgm`).
+El bucket se configura mediante `NEON_STORAGE_BUCKET` (por defecto `fotos-sgm`). El destino local por defecto es `D:/FOTOSSGM/prueba`.
 
-No subir nunca el archivo `.env` a Git ni compartir sus credenciales en conversaciones, capturas o registros. El repositorio incluye `.env.example` sin credenciales.
+No subir nunca el archivo `.env` a Git ni compartir sus credenciales. El repositorio incluye `.env.example` sin credenciales.
 
 ## Ejecutar el backend
 
 ```powershell
+cd backend
 npm run dev
 ```
+
+El servidor escucha exclusivamente en `127.0.0.1:3030` para que esta interfaz de prueba no quede expuesta a otros equipos de la red local.
+
+Abrir en el navegador:
+
+```
+http://127.0.0.1:3030/
+```
+
+## Endpoints
 
 ### Salud del servicio
 
 ```
-GET http://localhost:3030/api/health
+GET http://127.0.0.1:3030/api/health
 ```
 
-La respuesta esperada contiene `success: true` y `status: "OK"`. Este endpoint solo verifica que Express está funcionando; no comprueba Neon.
+Confirma que Express está funcionando; no comprueba Neon.
 
 ### Salud de Neon Object Storage
 
 ```
-GET http://localhost:3030/api/storage/health
+GET http://127.0.0.1:3030/api/storage/health
 ```
 
-Este endpoint inicializa el adaptador oficial `files-sdk/neon` y ejecuta una consulta de listado de solo lectura limitada al prefijo reservado `__servicio_node_healthcheck__/`.
+Ejecuta una consulta de listado de solo lectura limitada al prefijo reservado `__servicio_node_healthcheck__/`.
 
-- HTTP 200: el backend pudo autenticarse y ejecutar la consulta de lectura.
-- HTTP 503: no pudo validar el acceso. Revisar localmente las variables de entorno, la región, el endpoint y la correspondencia de las credenciales con la rama.
+- HTTP 200: autenticación y consulta de lectura correctas.
+- HTTP 503: no se pudo validar el acceso.
 - No crea, modifica ni elimina objetos.
-- No devuelve credenciales ni detalles internos de la excepción.
 
-La comprobación requiere que las credenciales tengan permiso para listar objetos en el bucket. La respuesta exitosa confirma acceso de lectura/listado; no demuestra todavía permisos de escritura ni descarga.
+### Prueba de transferencia de fotografía
 
-## Neon Object Storage
+La interfaz permite seleccionar una imagen JPG, PNG, WEBP o GIF de hasta 25 MB y ejecuta:
 
-El backend utiliza el adaptador oficial `files-sdk/neon` con el bucket existente `fotos-sgm`. La configuración no crea, modifica ni elimina buckets. La comprobación de salud solo ejecuta un listado limitado por prefijo.
+```
+POST /api/photos/roundtrip
+Content-Type: image/jpeg | image/png | image/webp | image/gif
 
-## Restricciones
+[cuerpo binario de la imagen]
+```
+
+El backend:
+
+1. Calcula SHA-256 del archivo original.
+2. Lo sube a Neon bajo una clave única dentro de `__servicio_node_test__/`.
+3. Descarga el objeto recién subido.
+4. Guarda la copia recuperada en `D:/FOTOSSGM/prueba/`.
+5. Compara tamaño y SHA-256 del original y la copia.
+
+Una respuesta HTTP 200 con `success: true` e `identical: true` confirma que la copia recuperada es idéntica al archivo enviado.
+
+Los objetos de prueba quedan en el bucket para inspección. No se borran automáticamente. Cada ejecución crea un nombre único.
+
+## Restricciones y seguridad
 
 - No se utiliza SQLite ni otra base local.
 - No se despliega en Render.
-- No se crean ramas adicionales: el trabajo se realiza sobre `SERVICIO`.
+- El trabajo se realiza sobre la rama `SERVICIO`; no se crean ramas adicionales.
 - No se instala todavía un servicio de Windows.
-- No se implementa aún la carga/descarga de fotografías.
 - Las credenciales de Neon permanecen exclusivamente en el backend.
+- El servidor de prueba escucha solo en loopback (`127.0.0.1`).
+- La ruta de prueba acepta únicamente los cuatro tipos de imagen indicados y limita el cuerpo a 25 MB.
+- La prueba escribe un objeto en el bucket y un archivo en el directorio local configurado; no elimina objetos.
 
-## Próxima etapa
+## Próximo paso
 
-Una vez validado el acceso de lectura, planificar y autorizar por separado la prueba controlada de escritura y descarga: seleccionar una fotografía, subirla a Neon, descargarla a `D:\\FOTOSSGM\\prueba\\` y comparar SHA-256 para comprobar que el archivo recuperado es idéntico al original.
+Ejecutar la prueba desde el equipo Windows y comprobar que el resultado indique `identical: true`. La instalación como servicio de Windows se planificará después de validar esta transferencia.
