@@ -4,6 +4,7 @@ import { getEnvironment } from "./config/environment.js";
 import healthRoutes from "./routes/health.routes.js";
 import storageHealthRoutes from "./routes/storage-health.routes.js";
 import photosRoutes from "./routes/photos.routes.js";
+import photoDownloadStatusRoutes from "./routes/photo-download-status.routes.js";
 
 const app = express();
 const frontendPath = fileURLToPath(new URL("../../frontend/", import.meta.url));
@@ -43,6 +44,7 @@ app.use(express.static(frontendPath));
 app.use("/api/health", healthRoutes);
 app.use("/api/storage/health", storageHealthRoutes);
 app.use("/api/photos", photosRoutes);
+app.use("/api/download/status", photoDownloadStatusRoutes);
 
 app.use((error, _request, response, _next) => {
   if (error.code === "UNSUPPORTED_IMAGE_TYPE") {
