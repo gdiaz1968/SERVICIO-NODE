@@ -12,6 +12,7 @@ import { getStorageClient } from "../config/storage.config.js";
 let databaseClient;
 let intervalHandle;
 let cycleRunning = false;
+let manualRunning = false;
 let started = false;
 
 const enabled = (process.env.PHOTO_DOWNLOAD_ENABLED ?? "false").toLowerCase() === "true";
@@ -140,7 +141,7 @@ function verifyBuffer(buffer, photo) {
   }
 }
 
-async function claimNextPhoto() {
+async function claimNextPhoto(fotoId = null) {
   const database = getDatabase();
   const claimToken = workerName + ":" + randomUUID();
 
@@ -151,10 +152,11 @@ async function claimNextPhoto() {
         r.estado AS estado_anterior
       FROM public.fotossgm_registro AS r
       WHERE
-        r.estado IN ('RECIBIDA', 'PENDIENTE_DESCARGA')
-        OR (
-          r.estado = 'PROCESANDO'
-          AND COALESCE(
+        (
+          r.estado IN ('RECIBIDA', 'PENDIENTE_DESCARGA')
+          OR (
+            r.estado = 'PROCESANDO'
+            AND COALESCE(
             (
               SELECT MAX(h.fecha_evento)
               FROM public.fotossgm_historial AS h
@@ -162,8 +164,10 @@ async function claimNextPhoto() {
                 AND h.evento = 'DESCARGA_INICIADA'
             ),
             'epoch'::timestamptz
-          ) < NOW() - (${leaseMs} * INTERVAL '1 millisecond')
+            ) < NOW() - (${leaseMs} * INTERVAL '1 millisecond')
+          )
         )
+        AND (${fotoId}::uuid IS NULL OR r.foto_id = ${fotoId}::uuid)
       ORDER BY r.fecha_servidor, r.foto_id
       LIMIT 1
       FOR UPDATE OF r SKIP LOCKED
@@ -468,6 +472,35 @@ async function runCycle() {
     status.lastFinishedAt = new Date().toISOString();
     status.running = false;
     cycleRunning = false;
+  }
+}
+
+
+export async function runManualPhotoDownload(fotoId) {
+  if (enabled) {
+    throw createCodedError(
+      "AUTOMATIC_WORKER_ENABLED",
+      "La descarga manual está bloqueada mientras el worker automático esté habilitado."
+    );
+  }
+
+  if (typeof fotoId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(fotoId)) {
+    throw createCodedError("INVALID_FOTO_ID", "El FOTO_ID no tiene un formato UUID válido.");
+  }
+
+  if (manualRunning || cycleRunning) {
+    throw createCodedError("DOWNLOAD_ALREADY_RUNNING", "Ya hay un proceso de descarga en ejecución.");
+  }
+
+  manualRunning = true;
+  try {
+    const photo = await claimNextPhoto(fotoId);
+    if (!photo) return { status: "not_claimed", fotoId };
+
+    const result = await processClaim(photo);
+    return { status: result, fotoId: photo.fotoId };
+  } finally {
+    manualRunning = false;
   }
 }
 
