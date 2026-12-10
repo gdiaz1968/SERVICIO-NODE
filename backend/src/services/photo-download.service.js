@@ -125,7 +125,7 @@ function verifyBuffer(buffer, photo) {
   if (buffer.length !== expectedSize) {
     throw createCodedError(
       "PHOTO_SIZE_MISMATCH",
-      \`Tamaño incorrecto: esperado \${expectedSize} bytes; recibido \${buffer.length} bytes.\`
+      `Tamaño incorrecto: esperado ${expectedSize} bytes; recibido ${buffer.length} bytes.`
     );
   }
 
@@ -144,7 +144,7 @@ async function claimNextPhoto() {
   const database = getDatabase();
   const claimToken = workerName + ":" + randomUUID();
 
-  const rows = await database\`
+  const rows = await database`
     WITH candidata AS (
       SELECT
         r.foto_id,
@@ -162,11 +162,11 @@ async function claimNextPhoto() {
                 AND h.evento = 'DESCARGA_INICIADA'
             ),
             'epoch'::timestamptz
-          ) < NOW() - (\${leaseMs} * INTERVAL '1 millisecond')
+          ) < NOW() - (${leaseMs} * INTERVAL '1 millisecond')
         )
       ORDER BY r.fecha_servidor, r.foto_id
-      FOR UPDATE OF r SKIP LOCKED
       LIMIT 1
+      FOR UPDATE OF r SKIP LOCKED
     ),
     reclamada AS (
       UPDATE public.fotossgm_registro AS r
@@ -198,13 +198,13 @@ async function claimNextPhoto() {
         intento
       )
       SELECT
-        \${randomUUID()}::uuid,
+        ${randomUUID()}::uuid,
         r.foto_id,
         c.estado_anterior,
         'PROCESANDO',
         'DESCARGA_INICIADA',
         'SERVICIO-NODE reclamó la fotografía para descargarla y verificar su integridad.',
-        \${claimToken},
+        ${claimToken},
         r.intentos_proceso
       FROM reclamada AS r
       JOIN candidata AS c ON c.foto_id = r.foto_id
@@ -218,10 +218,10 @@ async function claimNextPhoto() {
       r.tamanio_bytes::text AS "sizeBytes",
       BTRIM(r.sha256) AS sha256,
       r.intentos_proceso AS attempt,
-      \${claimToken} AS "claimToken"
+      ${claimToken} AS "claimToken"
     FROM reclamada AS r
     JOIN evento AS e ON e.foto_id = r.foto_id
-  \`;
+  `;
 
   return rows[0] ?? null;
 }
@@ -229,23 +229,23 @@ async function claimNextPhoto() {
 async function markDownloaded(photo, localPath) {
   const database = getDatabase();
 
-  const rows = await database\`
+  const rows = await database`
     WITH actualizado AS (
       UPDATE public.fotossgm_registro AS r
       SET
         estado = 'DESCARGADA',
         fecha_descarga = NOW(),
-        ruta_local = \${localPath},
+        ruta_local = ${localPath},
         ultimo_error = NULL,
         version_registro = r.version_registro + 1
-      WHERE r.foto_id = \${photo.fotoId}::uuid
+      WHERE r.foto_id = ${photo.fotoId}::uuid
         AND r.estado = 'PROCESANDO'
         AND EXISTS (
           SELECT 1
           FROM public.fotossgm_historial AS h
           WHERE h.foto_id = r.foto_id
             AND h.evento = 'DESCARGA_INICIADA'
-            AND h.equipo_proceso = \${photo.claimToken}
+            AND h.equipo_proceso = ${photo.claimToken}
           ORDER BY h.fecha_evento DESC
           LIMIT 1
         )
@@ -263,13 +263,13 @@ async function markDownloaded(photo, localPath) {
         intento
       )
       SELECT
-        \${randomUUID()}::uuid,
+        ${randomUUID()}::uuid,
         foto_id,
         'PROCESANDO',
         'DESCARGADA',
         'FOTOGRAFIA_DESCARGADA_VERIFICADA',
         'Archivo guardado localmente. Tamaño y SHA-256 coinciden con el registro de PostgreSQL.',
-        \${photo.claimToken},
+        ${photo.claimToken},
         intentos_proceso
       FROM actualizado
       RETURNING foto_id
@@ -277,7 +277,7 @@ async function markDownloaded(photo, localPath) {
     SELECT actualizado.foto_id::text AS "fotoId"
     FROM actualizado
     JOIN evento ON evento.foto_id = actualizado.foto_id
-  \`;
+  `;
 
   return rows.length > 0;
 }
@@ -288,21 +288,21 @@ async function markFailure(photo, error, permanent) {
   const detail = String(error?.message ?? "Error desconocido durante la descarga.").slice(0, 1500);
   const eventName = permanent ? "DESCARGA_ERROR" : "DESCARGA_REINTENTO_PROGRAMADO";
 
-  const rows = await database\`
+  const rows = await database`
     WITH actualizado AS (
       UPDATE public.fotossgm_registro AS r
       SET
-        estado = \${nextState},
-        ultimo_error = \${detail},
+        estado = ${nextState},
+        ultimo_error = ${detail},
         version_registro = r.version_registro + 1
-      WHERE r.foto_id = \${photo.fotoId}::uuid
+      WHERE r.foto_id = ${photo.fotoId}::uuid
         AND r.estado = 'PROCESANDO'
         AND EXISTS (
           SELECT 1
           FROM public.fotossgm_historial AS h
           WHERE h.foto_id = r.foto_id
             AND h.evento = 'DESCARGA_INICIADA'
-            AND h.equipo_proceso = \${photo.claimToken}
+            AND h.equipo_proceso = ${photo.claimToken}
           ORDER BY h.fecha_evento DESC
           LIMIT 1
         )
@@ -320,13 +320,13 @@ async function markFailure(photo, error, permanent) {
         intento
       )
       SELECT
-        \${randomUUID()}::uuid,
+        ${randomUUID()}::uuid,
         foto_id,
         'PROCESANDO',
-        \${nextState},
-        \${eventName},
-        \${detail},
-        \${photo.claimToken},
+        ${nextState},
+        ${eventName},
+        ${detail},
+        ${photo.claimToken},
         intentos_proceso
       FROM actualizado
       RETURNING foto_id
@@ -334,7 +334,7 @@ async function markFailure(photo, error, permanent) {
     SELECT actualizado.foto_id::text AS "fotoId"
     FROM actualizado
     JOIN evento ON evento.foto_id = actualizado.foto_id
-  \`;
+  `;
 
   return rows.length > 0;
 }
@@ -383,7 +383,7 @@ async function downloadToLocal(photo) {
 
   const temporaryPath = path.join(
     baseDirectory,
-    \`.\${photo.fileName}.\${randomUUID()}.part\`
+    `.${photo.fileName}.${randomUUID()}.part`
   );
 
   try {
@@ -420,13 +420,13 @@ async function processClaim(photo) {
 
     if (!finalized) {
       console.warn(
-        \`[PHOTO_DOWNLOAD] Se perdió la reclamación de \${photo.fotoId}; el archivo local se conserva.\`
+        `[PHOTO_DOWNLOAD] Se perdió la reclamación de ${photo.fotoId}; el archivo local se conserva.`
       );
       return "claim_lost";
     }
 
     console.log(
-      \`[PHOTO_DOWNLOAD] Fotografía \${photo.fotoId} descargada y verificada en \${localPath}.\`
+      `[PHOTO_DOWNLOAD] Fotografía ${photo.fotoId} descargada y verificada en ${localPath}.`
     );
     return "downloaded";
   } catch (error) {
@@ -434,7 +434,7 @@ async function processClaim(photo) {
     await markFailure(photo, error, permanent);
 
     console.error(
-      \`[PHOTO_DOWNLOAD] \${permanent ? "Error permanente" : "Error recuperable"} en \${photo.fotoId}: \${error.message}\`
+      `[PHOTO_DOWNLOAD] ${permanent ? "Error permanente" : "Error recuperable"} en ${photo.fotoId}: ${error.message}`
     );
 
     return permanent ? "permanent_error" : "retry";
@@ -484,7 +484,7 @@ export function startPhotoDownloadWorker() {
   }
 
   console.log(
-    \`[PHOTO_DOWNLOAD] Worker habilitado. Intervalo: \${intervalMs} ms; lote máximo: \${batchSize}; destino: \${getEnvironment().localPhotosPath}\`
+    `[PHOTO_DOWNLOAD] Worker habilitado. Intervalo: ${intervalMs} ms; lote máximo: ${batchSize}; destino: ${getEnvironment().localPhotosPath}`
   );
 
   void runCycle();
