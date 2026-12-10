@@ -12,7 +12,10 @@ const ALLOWED_TYPES = new Map([
   ["image/jpeg", ".jpg"],
   ["image/png", ".png"],
   ["image/webp", ".webp"],
-  ["image/gif", ".gif"]
+  ["image/gif", ".gif"],
+  ["image/heic", ".heic"],
+  ["image/heif", ".heif"],
+  ["image/avif", ".avif"]
 ]);
 
 const upload = multer({
@@ -20,7 +23,9 @@ const upload = multer({
   limits: { fileSize: MAX_FILE_SIZE, files: 1 },
   fileFilter: (_request, file, callback) => {
     if (!ALLOWED_TYPES.has(file.mimetype)) {
-      callback(new Error("Formato no admitido. Utilizá JPG, PNG, WEBP o GIF."));
+      const error = new Error("Formato no admitido. Utilizá JPG, PNG, WEBP, GIF, HEIC, HEIF o AVIF.");
+      error.code = "UNSUPPORTED_IMAGE_TYPE";
+      callback(error);
       return;
     }
     callback(null, true);
