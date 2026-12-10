@@ -1,29 +1,30 @@
 # SERVICIO-NODE
 
-Backend Node.js para recibir fotografías de FOTOSSGM-APP, almacenarlas en Neon Object Storage y registrar sus metadatos e historial en Neon PostgreSQL.
+Backend Node.js para recibir fotografías de FOTOSSGM-APP, almacenarlas en Neon Object Storage y registrar sus metadatos e historial en Neon PostgreSQL. Incluye un worker local para descargar y verificar las fotografías en la PC.
 
 ## Estado del proyecto
 
-- Estructura y backend Express: implementados.
-- Conexión de lectura con Neon Object Storage: validada previamente.
-- Recepción de fotografías desde FOTOSSGM-APP: implementada en código.
-- Registro idempotente en Neon PostgreSQL: implementado en código.
-- Descarga automática a PC, sincronización con SQL Server y asociación con OT: etapas posteriores.
+- Recepción de fotografías desde FOTOSSGM-APP: implementada.
+- Registro idempotente en Neon PostgreSQL: implementado.
+- Descarga automática Neon Storage -> PC: implementada en código; requiere habilitación y prueba local.
+- Sincronización con SQL Server y asociación con OT: etapas posteriores.
 - Servicio de Windows: todavía no instalado.
 
 ## Arquitectura
 
 - `frontend/`: interfaz técnica anterior.
-- `backend/`: API Node.js + Express.
+- `backend/`: API Node.js + Express y worker de descarga.
 - Neon Object Storage: bucket privado `fotos-sgm`.
 - Neon PostgreSQL: tablas `fotossgm_registro` y `fotossgm_historial`.
+- Carpeta local: `C:\\proyectos\\FOTOSSGM\\FOTOS`.
 
 ## Requisitos
 
 - Node.js 22 o superior.
 - npm.
-- Bucket privado `fotos-sgm habilitado en Neon.
+- Bucket privado `fotos-sgm` habilitado en Neon.
 - Cadena de conexión PostgreSQL de la rama `production`.
+- Credenciales vigentes de Neon Storage.
 
 ## Preparación local
 
@@ -37,29 +38,31 @@ Copy-Item .env.example .env
 
 Completar en `.env`:
 
-- `DATABASE_URL`: cadena de conexión PostgreSQL de Neon, preferentemente conexión directa para esta API local.
+- `DATABASE_URL`: cadena de conexión PostgreSQL de Neon.
 - `AWS_ACCESS_KEY_ID`
 - `AWS_SECRET_ACCESS_KEY`
 - `AWS_ENDPOINT_URL_S3`
 - `AWS_REGION=us-east-2`
 - `NEON_STORAGE_BUCKET=fotos-sgm`
-- `CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173`
+- `LOCAL_PHOTOS_PATH=C:/proyectos/FOTOSSGM/FOTOS`
+- `CORS_ORIGINS`: orígenes autorizados de FOTOSSGM-APP.
 
-El archivo `.env` contiene secretos y no debe subirse a Git ni compartirse.
+El archivo `.env` contiene secretos y no debe subirse a Git ni compartirse. Si una credencial fue expuesta, debe revocarse y reemplazarse antes de habilitar el worker.
 
 ## Ejecutar el backend
 
 ```powershell
-npm run dev
+npm start
 ```
 
-El backend escucha exclusivamente en `127.0.0.1:3030`. Esta restricción es deliberada: en esta etapa solo permite pruebas desde la misma computadora y evita exponer una API de recepción sin autenticación a la red.
+El backend escucha exclusivamente en `127.0.0.1:3032`. Esta restricción es deliberada: en esta etapa solo permite pruebas desde la misma computadora.
 
-Comprobación:
+Comprobaciones:
 
 ```
-GET http://127.0.0.1:3030/api/health
-GET http://127.0.0.1:3030/api/storage/health
+GET http://127.0.0.1:3032/api/health
+GET http://127.0.0.1:3032/api/storage/health
+GET http://127.0.0.1:3032/api/download/status
 ```
 
 ## API de recepción
@@ -83,39 +86,73 @@ Proceso:
 1. Valida los campos y el formato.
 2. Calcula SHA-256 del contenido recibido.
 3. Comprueba si el UUID ya existe. Si ya existe con el mismo hash, responde como recepción idempotente; si el contenido es distinto, responde HTTP 409.
-4. Sube el archivo a Neon Object Storage usando una clave determinística por UUID y hash.
+4. Sube el archivo a Neon Object Storage.
 5. Registra la fotografía en `fotossgm_registro`.
 6. Registra el evento inicial en `fotossgm_historial`.
 7. Devuelve confirmación con UUID, estado, fecha de servidor y hash.
 
-Una respuesta HTTP 200 con `success: true` y el mismo `fotoId` confirma que el backend completó el registro. La PWA elimina su copia local pendiente únicamente después de validar esa respuesta.
+La PWA elimina su copia local pendiente únicamente después de validar la respuesta de recepción.
 
 ### PATCH /api/photos/:fotoId/observation
 
 Actualiza la observación de una fotografía ya recibida y agrega un evento al historial.
 
-### POST /api/photos/roundtrip
+## Worker de descarga automática
 
-Se conserva como prueba técnica anterior de subida, descarga y verificación SHA-256 en una carpeta local. No es el endpoint que utiliza la PWA para la recepción definitiva.
+El worker se ejecuta dentro del proceso local de SERVICIO-NODE. No requiere una aplicación adicional ni un Windows Service.
+
+Variables de configuración:
+
+| Variable | Valor predeterminado | Función |
+|---|---:|---|
+| `PHOTO_DOWNLOAD_ENABLED` | `false` | Habilita el worker |
+| `PHOTO_DOWNLOAD_INTERVAL_MS` | `300000` | Intervalo de 5 minutos |
+| `PHOTO_DOWNLOAD_BATCH_SIZE` | `5` | Máximo de fotografías por ciclo |
+| `PHOTO_DOWNLOAD_LEASE_MS` | `600000` | Tiempo de vencimiento de una reclamación abandonada |
+
+Para habilitarlo, primero rotar las credenciales que fueron expuestas y actualizar el `.env` local. Después configurar:
+
+```env
+PHOTO_DOWNLOAD_ENABLED=true
+PHOTO_DOWNLOAD_INTERVAL_MS=300000
+PHOTO_DOWNLOAD_BATCH_SIZE=5
+PHOTO_DOWNLOAD_LEASE_MS=600000
+```
+
+El worker:
+
+1. Reclama atómicamente una fotografía en estado `RECIBIDA` o `PENDIENTE_DESCARGA`. Usa bloqueo de filas y vencimiento de reclamaciones para evitar procesamiento concurrente y recuperar tareas abandonadas.
+2. Descarga el objeto desde el bucket configurado.
+3. Verifica que el tamaño y SHA-256 coincidan con PostgreSQL.
+4. Escribe primero un archivo temporal y luego lo renombra al nombre definitivo.
+5. Si el archivo local ya existe y coincide, no vuelve a descargarlo.
+6. Actualiza el registro a `DESCARGADA` y agrega el evento de auditoría.
+7. Ante fallos recuperables, vuelve a `PENDIENTE_DESCARGA` para reintentar en otro ciclo. Ante diferencias de integridad o conflictos de archivo, registra `ERROR` y no sobrescribe el archivo existente.
+
+Estado del worker:
+
+`GET http://127.0.0.1:3032/api/download/status`
+
+**En esta etapa no se elimina ningún objeto de Neon Storage.** Tampoco se modifica SQL Server ni se asocia una fotografía a una OT.
+
+El worker funciona solo mientras SERVICIO-NODE esté ejecutándose y la PC tenga conexión a Neon. Todavía no se instala como servicio de Windows.
 
 ## Tablas de Neon
 
 ### fotossgm_registro
 
-Registro maestro de la fotografía, metadatos, hash, ubicación en Storage y estados de procesamiento.
+Registro maestro de la fotografía, metadatos, hash, ubicación en Storage y estado de procesamiento.
 
 ### fotossgm_historial
 
 Auditoría de eventos y cambios de estado asociados a cada fotografía.
 
-El objeto físico no se elimina en esta etapa. Tampoco se descarga a la PC ni se sincroniza con SQL Server.
-
-## Seguridad y límites de esta etapa
+## Seguridad y límites
 
 - Las credenciales de Neon permanecen en el backend.
 - El bucket es privado.
 - El servidor escucha solo en loopback (`127.0.0.1`).
-- CORS restringe los orígenes configurados; CORS no sustituye autenticación.
+- CORS restringe orígenes, pero no sustituye autenticación.
 - No se habilita acceso desde celulares por LAN ni desde Internet todavía.
 - No se despliega en Render.
 - No se instala servicio Windows.
@@ -124,20 +161,11 @@ El objeto físico no se elimina en esta etapa. Tampoco se descarga a la PC ni se
 
 ## Configuración de FOTOSSGM-APP
 
-En la raíz del proyecto PWA, crear un archivo local `.env.local` a partir de `.env.example`:
+En la raíz del proyecto PWA, el archivo local `.env.local` debe incluir:
 
 ```env
-VITE_API_BASE_URL=http://localhost:3030
+VITE_API_BASE_URL=http://localhost:3032
 ```
 
-Luego reiniciar Vite. El valor `localhost` sirve únicamente si el navegador y SERVICIO-NODE se ejecutan en la misma computadora. Para usar celulares será necesario definir posteriormente un endpoint HTTPS accesible desde los dispositivos y un mecanismo de autenticación antes de exponer el backend.
+Luego reiniciar Vite. El valor `localhost` sirve únicamente si el navegador y SERVICIO-NODE se ejecutan en la misma computadora.
 
-## Próxima validación
-
-1. Instalar dependencias del backend.
-2. Configurar `.env` con DATABASE_URL y credenciales de Storage.
-3. Ejecutar backend local.
-4. Enviar una foto desde FOTOSSGM-APP.
-5. Verificar el objeto privado en Neon Storage.
-6. Verificar registro y evento en Neon PostgreSQL.
-7. Repetir el mismo UUID y comprobar que no duplica registros.
