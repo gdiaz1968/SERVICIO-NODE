@@ -45,6 +45,14 @@ app.use("/api/storage/health", storageHealthRoutes);
 app.use("/api/photos", photosRoutes);
 
 app.use((error, _request, response, _next) => {
+  if (error.code === "UNSUPPORTED_IMAGE_TYPE") {
+    return response.status(415).json({
+      success: false,
+      code: error.code,
+      message: error.message
+    });
+  }
+
   if (error.type === "entity.too.large" || error.code === "LIMIT_FILE_SIZE") {
     return response.status(413).json({
       success: false,
