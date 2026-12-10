@@ -9,11 +9,13 @@
     "dev": "node --watch src/server.js"
   },
   "dependencies": {
-    "express": "^5.1.0",
-    "dotenv": "^16.4.7",
-    "files-sdk": "^3.2.1",
     "@aws-sdk/client-s3": "^3.1079.0",
     "@aws-sdk/s3-presigned-post": "^3.1079.0",
-    "@aws-sdk/s3-request-presigner": "^3.1079.0"
+    "@aws-sdk/s3-request-presigner": "^3.1079.0",
+    "@neondatabase/serverless": "^1.0.2",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "files-sdk": "^3.2.1",
+    "multer": "^2.0.2"
   }
 }
