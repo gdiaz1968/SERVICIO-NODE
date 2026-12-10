@@ -16,7 +16,7 @@ Backend Node.js para recibir fotografías de FOTOSSGM-APP, almacenarlas en Neon 
 - `backend/`: API Node.js + Express y worker de descarga.
 - Neon Object Storage: bucket privado `fotos-sgm`.
 - Neon PostgreSQL: tablas `fotossgm_registro` y `fotossgm_historial`.
-- Carpeta local: `C:\\proyectos\\FOTOSSGM\\FOTOS`.
+- Carpeta local: `C:\proyectos\FOTOSSGM\FOTOS`.
 
 ## Requisitos
 
