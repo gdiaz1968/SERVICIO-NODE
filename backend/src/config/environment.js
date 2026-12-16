@@ -11,8 +11,13 @@ const requiredStorageVariables = [
 
 export function getEnvironment() {
   return {
-    port: Number.parseInt(process.env.PORT ?? "3030", 10),
+    port: Number.parseInt(process.env.PORT ?? "3032", 10),
     nodeEnv: process.env.NODE_ENV ?? "development",
+    host: process.env.HOST ?? (
+      process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1"
+    ),
+    localDownloadFeaturesEnabled:
+      (process.env.LOCAL_DOWNLOAD_FEATURES_ENABLED ?? "true").toLowerCase() === "true",
     storageBucket: process.env.NEON_STORAGE_BUCKET ?? "fotos-sgm",
     localPhotosPath: process.env.LOCAL_PHOTOS_PATH ?? "C:/proyectos/FOTOSSGM/FOTOS",
     corsOrigins: (process.env.CORS_ORIGINS ?? "http://localhost:5173,http://127.0.0.1:5173")
