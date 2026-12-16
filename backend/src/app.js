@@ -1,7 +1,9 @@
 import express from "express";
 import { fileURLToPath } from "node:url";
 import { getEnvironment } from "./config/environment.js";
+import { requireApiAuth } from "./middleware/api-auth.middleware.js";
 import healthRoutes from "./routes/health.routes.js";
+import authRoutes from "./routes/auth.routes.js";
 import storageHealthRoutes from "./routes/storage-health.routes.js";
 import photosRoutes from "./routes/photos.routes.js";
 import photoDownloadStatusRoutes from "./routes/photo-download-status.routes.js";
@@ -31,7 +33,7 @@ app.use((request, response, next) => {
   response.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,OPTIONS");
   response.setHeader(
     "Access-Control-Allow-Headers",
-    "Content-Type,X-Requested-With"
+    "Content-Type,X-Requested-With,Authorization"
   );
 
   if (request.method === "OPTIONS") {
@@ -42,13 +44,15 @@ app.use((request, response, next) => {
 });
 app.use(express.json({ limit: "1mb" }));
 app.use(express.static(frontendPath));
+
 app.use("/api/health", healthRoutes);
-app.use("/api/storage/health", storageHealthRoutes);
-app.use("/api/photos", photosRoutes);
+app.use("/api/auth", authRoutes);
+app.use("/api/storage/health", requireApiAuth, storageHealthRoutes);
+app.use("/api/photos", requireApiAuth, photosRoutes);
 
 if (localDownloadFeaturesEnabled) {
-  app.use("/api/download/status", photoDownloadStatusRoutes);
-  app.use("/api/download/manual", photoDownloadManualRoutes);
+  app.use("/api/download/status", requireApiAuth, photoDownloadStatusRoutes);
+  app.use("/api/download/manual", requireApiAuth, photoDownloadManualRoutes);
 }
 
 app.use((error, _request, response, _next) => {
