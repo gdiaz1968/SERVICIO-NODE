@@ -14,6 +14,7 @@ const frontendPath = fileURLToPath(new URL("../../frontend/", import.meta.url));
 const { corsOrigins, localDownloadFeaturesEnabled } = getEnvironment();
 
 app.disable("x-powered-by");
+app.set("trust proxy", 1);
 app.use((request, response, next) => {
   const origin = request.headers.origin;
 
