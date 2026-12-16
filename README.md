@@ -55,7 +55,7 @@ El archivo `.env` contiene secretos y no debe subirse a Git ni compartirse. Si u
 npm start
 ```
 
-El backend escucha exclusivamente en `127.0.0.1:3032`. Esta restricción es deliberada: en esta etapa solo permite pruebas desde la misma computadora.
+En desarrollo local escucha en `127.0.0.1:3032`. En producción (`NODE_ENV=production`) escucha en `0.0.0.0`, salvo que se indique `HOST`. Render debe definir `LOCAL_DOWNLOAD_FEATURES_ENABLED=false` para desactivar las funciones que requieren el disco local.
 
 Comprobaciones:
 
@@ -100,6 +100,10 @@ Actualiza la observación de una fotografía ya recibida y agrega un evento al h
 ## Worker de descarga automática
 
 El worker se ejecuta dentro del proceso local de SERVICIO-NODE. No requiere una aplicación adicional ni un Windows Service.
+
+Las funciones locales están controladas por `LOCAL_DOWNLOAD_FEATURES_ENABLED`:
+- Windows: `true` (valor predeterminado), habilita worker, estado, descarga manual y prueba roundtrip.
+- Render: `false`, evita iniciar el worker y no monta las rutas de descarga local. La ruta `/api/photos/roundtrip` responde 404.
 
 Variables de configuración:
 
@@ -151,10 +155,10 @@ Auditoría de eventos y cambios de estado asociados a cada fotografía.
 
 - Las credenciales de Neon permanecen en el backend.
 - El bucket es privado.
-- El servidor escucha solo en loopback (`127.0.0.1`).
 - CORS restringe orígenes, pero no sustituye autenticación.
-- No se habilita acceso desde celulares por LAN ni desde Internet todavía.
-- No se despliega en Render.
+- La API de recepción todavía no tiene autenticación. No publicar en Internet ni conectar la PWA de producción hasta implementar esa protección.
+- En Render definir `NODE_ENV=production`, `LOCAL_DOWNLOAD_FEATURES_ENABLED=false`, `CORS_ORIGINS` con el origen exacto de la PWA y las credenciales vigentes de Neon.
+- El servidor utiliza el puerto `PORT` proporcionado por Render y escucha en `0.0.0.0` en producción.
 - No se instala servicio Windows.
 - No se modifica SQL Server.
 - Se trabaja en la rama `SERVICIO`; no se crean ramas adicionales.
