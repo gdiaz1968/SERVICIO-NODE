@@ -9,7 +9,7 @@ import photoDownloadManualRoutes from "./routes/photo-download-manual.routes.js"
 
 const app = express();
 const frontendPath = fileURLToPath(new URL("../../frontend/", import.meta.url));
-const { corsOrigins } = getEnvironment();
+const { corsOrigins, localDownloadFeaturesEnabled } = getEnvironment();
 
 app.disable("x-powered-by");
 app.use((request, response, next) => {
@@ -45,8 +45,11 @@ app.use(express.static(frontendPath));
 app.use("/api/health", healthRoutes);
 app.use("/api/storage/health", storageHealthRoutes);
 app.use("/api/photos", photosRoutes);
-app.use("/api/download/status", photoDownloadStatusRoutes);
-app.use("/api/download/manual", photoDownloadManualRoutes);
+
+if (localDownloadFeaturesEnabled) {
+  app.use("/api/download/status", photoDownloadStatusRoutes);
+  app.use("/api/download/manual", photoDownloadManualRoutes);
+}
 
 app.use((error, _request, response, _next) => {
   if (error.code === "UNSUPPORTED_IMAGE_TYPE") {
