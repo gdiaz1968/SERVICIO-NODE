@@ -335,6 +335,14 @@ const parseImageBody = express.raw({
 });
 
 router.post("/roundtrip", parseImageBody, async (request, response) => {
+  if (!getEnvironment().localDownloadFeaturesEnabled) {
+    return response.status(404).json({
+      success: false,
+      code: "LOCAL_FEATURE_DISABLED",
+      message: "La prueba roundtrip solo está disponible en el entorno local."
+    });
+  }
+
   const contentType = request.headers["content-type"]?.split(";")[0]?.trim().toLowerCase();
   const extension = ALLOWED_TYPES.get(contentType);
 
