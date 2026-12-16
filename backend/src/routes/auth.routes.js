@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { createAccessToken } from "../middleware/api-auth.middleware.js";
 
 const router = Router();
@@ -9,8 +9,14 @@ const MAX_FAILED_ATTEMPTS = 5;
 
 function getAttemptState(key) {
   const now = Date.now();
-  const current = failedAttempts.get(key);
 
+  if (failedAttempts.size > 1000) {
+    for (const [storedKey, state] of failedAttempts) {
+      if (now - state.startedAt >= WINDOW_MS) failedAttempts.delete(storedKey);
+    }
+  }
+
+  const current = failedAttempts.get(key);
   if (!current || now - current.startedAt >= WINDOW_MS) {
     const fresh = { count: 0, startedAt: now };
     failedAttempts.set(key, fresh);
@@ -21,19 +27,14 @@ function getAttemptState(key) {
 }
 
 function passwordsMatch(provided, expected) {
-  const providedBuffer = Buffer.from(provided);
-  const expectedBuffer = Buffer.from(expected);
-
-  if (providedBuffer.length !== expectedBuffer.length) {
-    // Realiza una comparación adicional para reducir diferencias temporales.
-    timingSafeEqual(expectedBuffer, expectedBuffer);
-    return false;
-  }
-
-  return timingSafeEqual(providedBuffer, expectedBuffer);
+  const providedDigest = createHash("sha256").update(provided).digest();
+  const expectedDigest = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(providedDigest, expectedDigest);
 }
 
 router.post("/session", (request, response) => {
+  response.setHeader("Cache-Control", "no-store");
+
   const configuredPassword = process.env.API_ACCESS_PASSWORD;
   const configuredSecret = process.env.API_TOKEN_SECRET;
   const password = request.body?.password;
@@ -80,7 +81,6 @@ router.post("/session", (request, response) => {
 
   try {
     const session = createAccessToken();
-    response.setHeader("Cache-Control", "no-store");
     return response.status(200).json({
       success: true,
       tokenType: "Bearer",
