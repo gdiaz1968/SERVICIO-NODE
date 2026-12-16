@@ -6,6 +6,7 @@ Backend Node.js para recibir fotografías de FOTOSSGM-APP, almacenarlas en Neon 
 
 - Recepción de fotografías desde FOTOSSGM-APP: implementada.
 - Registro idempotente en Neon PostgreSQL: implementado.
+- Autenticación de API con contraseña de operador y tokens Bearer de duración limitada: implementada en la rama de preparación.
 - Descarga automática Neon Storage -> PC: implementada en código; requiere habilitación y prueba local.
 - Sincronización con SQL Server y asociación con OT: etapas posteriores.
 - Servicio de Windows: todavía no instalado.
@@ -46,8 +47,20 @@ Completar en `.env`:
 - `NEON_STORAGE_BUCKET=fotos-sgm`
 - `LOCAL_PHOTOS_PATH=C:/proyectos/FOTOSSGM/FOTOS`
 - `CORS_ORIGINS`: orígenes autorizados de FOTOSSGM-APP.
+- `API_ACCESS_PASSWORD`: contraseña de acceso que ingresará el operador en la PWA.
+- `API_TOKEN_SECRET`: secreto aleatorio de al menos 32 caracteres para firmar tokens.
 
 El archivo `.env` contiene secretos y no debe subirse a Git ni compartirse. Si una credencial fue expuesta, debe revocarse y reemplazarse antes de habilitar el worker.
+
+## Autenticación de la API
+
+- `POST /api/auth/session` recibe JSON con `password` y devuelve un token Bearer firmado con vencimiento de 12 horas.
+- Las rutas de fotografías, observaciones, estado/descarga local y comprobación de Neon Object Storage exigen `Authorization: Bearer <token>`.
+- `GET /api/health` queda público y solo informa que el proceso HTTP está activo.
+- La emisión de sesiones limita a cinco intentos fallidos por IP durante una ventana de 15 minutos.
+- Cambiar `API_TOKEN_SECRET` invalida los tokens ya emitidos.
+
+La contraseña y el token nunca deben escribirse en el repositorio. La comunicación con la API publicada debe utilizar HTTPS. La PWA debe solicitar la contraseña al operador, obtener el token y enviarlo en las solicitudes protegidas; no se debe incrustar una contraseña fija ni un token permanente en el código JavaScript.
 
 ## Ejecutar el backend
 
@@ -61,15 +74,15 @@ Comprobaciones:
 
 ```
 GET http://127.0.0.1:3032/api/health
-GET http://127.0.0.1:3032/api/storage/health
-GET http://127.0.0.1:3032/api/download/status
+POST http://127.0.0.1:3032/api/auth/session
+GET http://127.0.0.1:3032/api/storage/health  (requiere Bearer)
 ```
 
 ## API de recepción
 
 ### POST /api/photos
 
-Recibe una fotografía mediante `multipart/form-data`.
+Requiere autenticación Bearer y recibe una fotografía mediante `multipart/form-data`.
 
 Campos requeridos:
 
@@ -95,7 +108,7 @@ La PWA elimina su copia local pendiente únicamente después de validar la respu
 
 ### PATCH /api/photos/:fotoId/observation
 
-Actualiza la observación de una fotografía ya recibida y agrega un evento al historial.
+Requiere autenticación Bearer. Actualiza la observación de una fotografía ya recibida y agrega un evento al historial.
 
 ## Worker de descarga automática
 
@@ -124,8 +137,7 @@ PHOTO_DOWNLOAD_LEASE_MS=600000
 ```
 
 El worker:
-
-1. Reclama atómicamente una fotografía en estado `RECIBIDA` o `PENDIENTE_DESCARGA`. Usa bloqueo de filas y vencimiento de reclamaciones para evitar procesamiento concurrente y recuperar tareas abandonadas.
+1. Reclama atómicamente una fotografía en estado `RECIBIDA` o `PENDIENTE_DESCARGA`.
 2. Descarga el objeto desde el bucket configurado.
 3. Verifica que el tamaño y SHA-256 coincidan con PostgreSQL.
 4. Escribe primero un archivo temporal y luego lo renombra al nombre definitivo.
@@ -133,43 +145,23 @@ El worker:
 6. Actualiza el registro a `DESCARGADA` y agrega el evento de auditoría.
 7. Ante fallos recuperables, vuelve a `PENDIENTE_DESCARGA` para reintentar en otro ciclo. Ante diferencias de integridad o conflictos de archivo, registra `ERROR` y no sobrescribe el archivo existente.
 
-Estado del worker:
-
-`GET http://127.0.0.1:3032/api/download/status`
-
 **En esta etapa no se elimina ningún objeto de Neon Storage.** Tampoco se modifica SQL Server ni se asocia una fotografía a una OT.
 
 El worker funciona solo mientras SERVICIO-NODE esté ejecutándose y la PC tenga conexión a Neon. Todavía no se instala como servicio de Windows.
-
-## Tablas de Neon
-
-### fotossgm_registro
-
-Registro maestro de la fotografía, metadatos, hash, ubicación en Storage y estado de procesamiento.
-
-### fotossgm_historial
-
-Auditoría de eventos y cambios de estado asociados a cada fotografía.
 
 ## Seguridad y límites
 
 - Las credenciales de Neon permanecen en el backend.
 - El bucket es privado.
 - CORS restringe orígenes, pero no sustituye autenticación.
-- La API de recepción todavía no tiene autenticación. No publicar en Internet ni conectar la PWA de producción hasta implementar esa protección.
-- En Render definir `NODE_ENV=production`, `LOCAL_DOWNLOAD_FEATURES_ENABLED=false`, `CORS_ORIGINS` con el origen exacto de la PWA y las credenciales vigentes de Neon.
-- El servidor utiliza el puerto `PORT` proporcionado por Render y escucha en `0.0.0.0` en producción.
+- La autenticación agregada es una primera protección de acceso para la API; no sustituye controles adicionales como validación real del contenido de imagen, monitoreo, límites de consumo y gestión de usuarios individuales.
+- No publicar hasta probar la autenticación y conectar la PWA para enviar tokens.
+- En Render definir `NODE_ENV=production`, `LOCAL_DOWNLOAD_FEATURES_ENABLED=false`, `PHOTO_DOWNLOAD_ENABLED=false`, `CORS_ORIGINS` con el origen exacto de la PWA y las credenciales vigentes de Neon.
+- Render debe proporcionar `PORT`; el servidor escucha en `0.0.0.0` en producción.
 - No se instala servicio Windows.
 - No se modifica SQL Server.
-- Se trabaja en la rama `SERVICIO`; no se crean ramas adicionales.
+- El trabajo se mantiene en la rama `feature/separacion-api-local`; no se modifica `SERVICIO`, `main` ni `developer`.
 
 ## Configuración de FOTOSSGM-APP
 
-En la raíz del proyecto PWA, el archivo local `.env.local` debe incluir:
-
-```env
-VITE_API_BASE_URL=http://localhost:3032
-```
-
-Luego reiniciar Vite. El valor `localhost` sirve únicamente si el navegador y SERVICIO-NODE se ejecutan en la misma computadora.
-
+La PWA debe configurar su URL de API, solicitar la contraseña del operador para obtener una sesión y adjuntar el token Bearer en cada llamada protegida. No incrustar credenciales en el bundle público.
