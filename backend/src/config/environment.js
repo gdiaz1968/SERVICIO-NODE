@@ -19,7 +19,7 @@ export function getEnvironment() {
     localDownloadFeaturesEnabled:
       (process.env.LOCAL_DOWNLOAD_FEATURES_ENABLED ?? "true").toLowerCase() === "true",
     storageBucket: process.env.NEON_STORAGE_BUCKET ?? "fotos-sgm",
-    localPhotosPath: process.env.LOCAL_PHOTOS_PATH ?? "C:/proyectos/FOTOSSGM/FOTOS",
+    localPhotosPath: process.env.LOCAL_PHOTOS_PATH ?? "\\\\10.106.100.15\\h\\Desarrollo\\SistemasSGM\\FOTOS",
     corsOrigins: (process.env.CORS_ORIGINS ?? "http://localhost:5173,http://127.0.0.1:5173")
       .split(",")
       .map((origin) => origin.trim())
